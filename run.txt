@@ -1,0 +1,178 @@
+===============================================================================
+IFRS 9 ECL MODEL - RUNBOOK
+===============================================================================
+
+-------------------------------------------------------------------------------
+WHERE
+-------------------------------------------------------------------------------
+Everything runs from the project root. Quote the path - the parentheses in the
+directory name break an unquoted bash argument.
+
+    cd "$HOME/IFRS-9-Expected-Credit-Loss-(ECL)-Model"
+    source .venv/bin/activate
+
+The venv already has every dependency. You do NOT need `pip install`.
+
+
+-------------------------------------------------------------------------------
+QUICK START - no data download needed
+-------------------------------------------------------------------------------
+    python scripts/run_pipeline.py --synthetic
+
+Generates 10,000 synthetic loans across 48 monthly vintages plus a matching
+macro series, then runs all 9 stages. Takes about 15 seconds.
+
+Default risk is driven by the loan features and the macro cycle rather than
+drawn at random, so the metrics below actually distinguish a working pipeline
+from a broken one.
+
+
+-------------------------------------------------------------------------------
+HOW TO TELL IT WORKED
+-------------------------------------------------------------------------------
+Last line, and exit code 0:
+
+    Pipeline finished successfully in 14.4 seconds.
+
+Then check these five log lines. Exact values drift a little with library
+versions; the shape is what matters.
+
+  1. PD model discriminates (AUC meaningfully above 0.50):
+       Logistic regression trained. C=0.1000, Train AUC=0.6838
+       XGBoost validation AUC=0.6851
+
+  2. Staging is live - accounts spread across stages, not all in one bucket:
+       Stage distribution: {1: 1185, 2: 5, 3: 170} | total ECL 1239756.64
+     Stage 2 is small by design: every feature is observed at origination, so
+     there is no behavioural deterioration to detect. See the "Limitations
+     Raised by This Run" section of the report.
+
+  3. LGD is a real target, not the placeholder:
+       LGD target derived from observed recoveries on 871 defaults
+       (mean loss rate 0.5077)
+     If you instead see "NO OBSERVED LGD DATA", the recovery columns were
+     missing and LGD is a Beta(2,5) placeholder. The report says so too.
+
+  4. The forward-looking overlay reached the ECL:
+       Macro overlay applied: mean PD 0.1031 -> 0.1137
+     Its regression should put a positive coefficient on unemployment and a
+     downturn multiplier above 1.0 (about 1.59).
+
+  5. Out-of-time performance is reported:
+       OOT performance: AUC=0.7069, KS=0.3438, Gini=0.4137
+     Warnings that a metric moved more than the tolerance are the stability
+     check doing its job, not a failure.
+
+Tests - the strongest signal, and they need no data at all:
+
+    pytest -q                       # expect: 87 passed
+    ruff check src/ scripts/ tests/ # expect: no output
+
+
+-------------------------------------------------------------------------------
+WHAT GETS WRITTEN
+-------------------------------------------------------------------------------
+    reports/model_validation_report.md   11 numbered sections: PD, LGD, EAD,
+                                         ECL + staging, macro, OOT stability,
+                                         limitations, sign-off checklist
+    reports/metrics.json                 the same metrics, machine-readable
+    reports/figures/                     roc_curve, calibration_curve, ks_chart,
+                                         lgd_distribution, ecl_summary,
+                                         staging_pie  (6 PNGs)
+    data/processed/ecl_results.parquet   per-account PD / LGD / EAD / stage / ECL
+    data/interim/                        ingested + cleaned frames
+    models/                              pd_artifacts.joblib, lgd_*.pkl,
+                                         ead.pkl, macro_overlay.pkl
+
+Quick look at the results:
+
+    cat reports/model_validation_report.md
+    python -c "import pandas as pd; d=pd.read_parquet('data/processed/ecl_results.parquet'); print(d['stage'].value_counts().sort_index()); print('total ECL %.2f' % d['ecl'].sum())"
+
+
+-------------------------------------------------------------------------------
+NOTEBOOKS
+-------------------------------------------------------------------------------
+Run the synthetic pipeline first, then:
+
+    jupyter lab
+
+Open notebooks/01 through 08 in order and use the default "Python 3" kernel.
+Each notebook finds the project root on its own, so it does not matter which
+directory Jupyter starts in.
+
+If no raw data is present the notebooks fall back to the interim Parquet the
+pipeline wrote, printing:
+
+    No raw files found - loading data/interim/lending_club_ingested.parquet
+
+The notebooks are GENERATED. Edit scripts/generate_notebooks.py and re-run it:
+
+    python scripts/generate_notebooks.py
+
+Direct edits to the .ipynb files are lost on the next regeneration.
+
+
+-------------------------------------------------------------------------------
+RUNNING ON REAL DATA
+-------------------------------------------------------------------------------
+1. Download the Lending Club accepted-loans file to:
+       data/raw/accepted_2007_to_2018Q4.csv.gz
+   (or the Home Credit CSVs to data/raw/ and set dataset: "home_credit")
+
+2. Supply a macro series at data/external/macro_series.csv with columns:
+       date, gdp_growth, unemployment_rate, interest_rate
+   Quarterly or monthly; at least 12 usable vintages. Full column contract in
+   docs/methodology_notes.md, section 9.
+
+   Without it stage 7 logs a prominent warning, records "no forward-looking
+   adjustment" as a limitation in the report, and ECL falls back to
+   through-the-cycle PD. It does not fail silently.
+
+3. Check config/config.yaml -> dataset: "lending_club"  (already set)
+
+4. Run:
+       python scripts/run_pipeline.py --config config/config.yaml
+
+Lending Club takes under 10 minutes; Home Credit 30+.
+
+Only at this point are the PD metrics meaningful as model quality - everything
+above is synthetic-data output.
+
+
+-------------------------------------------------------------------------------
+PARTIAL / RESUMED RUNS
+-------------------------------------------------------------------------------
+Skip stages that already produced artifacts on disk:
+
+    python scripts/run_pipeline.py --skip-stages 1 2 3 4 5 6 7
+
+Reloads from data/ and models/ and reproduces identical numbers, so it is a
+fast way to iterate on just the ECL and reporting stages.
+
+Stage numbers:
+    1 ingest   2 preprocess   3 features+split   4 PD   5 LGD
+    6 EAD      7 macro        8 ECL              9 report
+
+Other flags:
+    --verbose            DEBUG logging
+    --quiet              warnings and errors only
+    --dataset NAME       override config.yaml
+    --config PATH        use a different config file
+
+
+-------------------------------------------------------------------------------
+TROUBLESHOOTING
+-------------------------------------------------------------------------------
+"No such file or directory: config/config.yaml"
+    You are not in the project root. cd there (see WHERE above).
+
+"No files matching 'accepted_*.csv.gz'"
+    Real data is missing. Use --synthetic, or download it.
+
+"No raw data and no interim Parquet" (from a notebook)
+    Run python scripts/run_pipeline.py --synthetic first.
+
+Jupyter cannot find the kernel
+    Launch jupyter from inside the activated venv. The notebooks ask for the
+    standard "python3" kernel; nothing needs registering.

@@ -1,0 +1,30 @@
+{
+  "random_seed": 42,
+  "use_smote": false,
+  "logistic": {
+    "class_weight": "balanced",
+    "C": 0.1,
+    "max_iter": 1000,
+    "penalty": "l2",
+    "solver": "lbfgs"
+  },
+  "xgboost": {
+    "n_estimators": 200,
+    "max_depth": 5,
+    "learning_rate": 0.05,
+    "subsample": 0.8,
+    "colsample_bytree": 0.8,
+    "reg_alpha": 0.1,
+    "reg_lambda": 1.0,
+    "scale_pos_weight": 1.0,
+    "early_stopping_rounds": 20,
+    "eval_metric": "auc",
+    "use_optuna": true,
+    "optuna_n_trials": 30
+  },
+  "calibration": {
+    "method_logistic": "sigmoid",
+    "method_xgboost": "isotonic",
+    "cv_folds": 5
+  }
+}

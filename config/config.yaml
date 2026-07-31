@@ -1,0 +1,237 @@
+# =============================================================================
+# IFRS 9 Expected Credit Loss (ECL) Model — Global Configuration
+# =============================================================================
+
+# Dataset selection: "lending_club" or "home_credit"
+dataset: "lending_club"
+
+# ---------------------------------------------------------------------------
+# Paths (relative to project root)
+# ---------------------------------------------------------------------------
+paths:
+  data_raw: "data/raw"
+  data_interim: "data/interim"
+  data_processed: "data/processed"
+  data_external: "data/external"
+  model_dir: "models"
+  report_dir: "reports"
+  figure_dir: "reports/figures"
+
+# ---------------------------------------------------------------------------
+# Data ingestion settings
+# ---------------------------------------------------------------------------
+ingestion:
+  lending_club:
+    file_pattern: "accepted_*.csv.gz"
+    expected_columns:
+      - loan_amnt
+      - funded_amnt      # exposure denominator for the observed LGD proxy
+      - term
+      - int_rate
+      - installment
+      - grade
+      - sub_grade
+      - emp_title
+      - emp_length
+      - home_ownership
+      - annual_inc
+      - verification_status
+      - issue_d
+      - loan_status
+      - purpose
+      - title
+      - zip_code
+      - addr_state
+      - dti
+      - delinq_2yrs
+      - earliest_cr_line
+      - inq_last_6mths
+      - open_acc
+      - pub_rec
+      - revol_bal
+      - revol_util
+      - total_acc
+      - initial_list_status
+      - application_type
+      - mort_acc
+      - pub_rec_bankruptcies
+      - out_prncp
+      - total_pymnt
+      - total_rec_prncp
+      - total_rec_int
+      - last_pymnt_d
+      - last_pymnt_amnt
+      - recoveries           # post-charge-off recoveries, used for LGD
+      - collection_recovery_fee
+    row_count_min: 100000
+    row_count_max: 3000000
+  home_credit:
+    application_train: "application_train.csv"
+    application_test: "application_test.csv"
+    bureau: "bureau.csv"
+    bureau_balance: "bureau_balance.csv"
+    previous_application: "previous_application.csv"
+    pos_cash_balance: "POS_CASH_balance.csv"
+    installments_payments: "installments_payments.csv"
+    credit_card_balance: "credit_card_balance.csv"
+
+# ---------------------------------------------------------------------------
+# Preprocessing settings
+# ---------------------------------------------------------------------------
+preprocessing:
+  outlier_method: "iqr"
+  outlier_multiplier: 3.0
+  max_null_fraction: 0.5
+  default_label:
+    lending_club:
+      default_values: ["Charged Off", "Default"]
+      non_default_values: ["Fully Paid"]
+    home_credit:
+      target_column: "TARGET"
+      default_value: 1
+      non_default_value: 0
+
+# ---------------------------------------------------------------------------
+# Feature engineering
+# ---------------------------------------------------------------------------
+feature_engineering:
+  woe:
+    min_bins: 3
+    max_bins: 10
+    min_bin_size: 0.05
+    force_monotonic: true
+    iv_threshold_warn: 0.5
+  ratios:
+    - dti
+    - loan_to_income
+    - revol_utilization
+  encoding:
+    max_onehot_categories: 20
+    handle_unknown: "error"
+
+# ---------------------------------------------------------------------------
+# Train / test / out-of-time split
+# ---------------------------------------------------------------------------
+split:
+  method: "vintage"  # time-based split by origination vintage
+  train_fraction: 0.70
+  test_fraction: 0.15
+  oot_fraction: 0.15
+  vintage_column: "issue_d"
+
+# ---------------------------------------------------------------------------
+# Probability of Default (PD) model
+# ---------------------------------------------------------------------------
+pd_model:
+  random_seed: 42
+  # Correct class imbalance exactly once. With use_smote: false the estimator's
+  # own class_weight does the work and the predicted probability level stays
+  # interpretable, which matters because ECL consumes the calibrated PD itself.
+  # Setting this true disables class_weight automatically.
+  use_smote: false
+  logistic:
+    class_weight: "balanced"
+    C: 0.1
+    max_iter: 1000
+    penalty: "l2"
+    solver: "lbfgs"
+  xgboost:
+    n_estimators: 200
+    max_depth: 5
+    learning_rate: 0.05
+    subsample: 0.8
+    colsample_bytree: 0.8
+    reg_alpha: 0.1
+    reg_lambda: 1.0
+    scale_pos_weight: 1.0
+    early_stopping_rounds: 20
+    eval_metric: "auc"
+    use_optuna: true
+    optuna_n_trials: 30
+  calibration:
+    method_logistic: "sigmoid"
+    method_xgboost: "isotonic"
+    cv_folds: 5
+
+# ---------------------------------------------------------------------------
+# Loss Given Default (LGD) model
+# ---------------------------------------------------------------------------
+lgd_model:
+  random_seed: 42
+  beta_regression:
+    link: "logit"
+  xgboost:
+    n_estimators: 200
+    max_depth: 4
+    learning_rate: 0.05
+    subsample: 0.8
+    colsample_bytree: 0.8
+    reg_alpha: 0.1
+    reg_lambda: 1.0
+    early_stopping_rounds: 20
+    eval_metric: "mae"
+
+# ---------------------------------------------------------------------------
+# Exposure at Default (EAD) model
+# ---------------------------------------------------------------------------
+ead_model:
+  ccf_lookback_months: 12
+  ccf_min: 0.0
+  ccf_max: 1.0
+  revolving_product_types:
+    - "revolving"
+    - "credit_card"
+  term_product_types:
+    - "term"
+    - "installment"
+
+# ---------------------------------------------------------------------------
+# Macroeconomic overlay / scenario projections
+# ---------------------------------------------------------------------------
+macro_scenarios:
+  variables:
+    - "gdp_growth"
+    - "unemployment_rate"
+    - "interest_rate"
+  scenario_projections:
+    baseline:
+      gdp_growth: [2.0, 2.1, 1.8, 1.9]
+      unemployment_rate: [3.8, 3.9, 4.0, 4.0]
+      interest_rate: [4.5, 4.5, 4.3, 4.2]
+    optimistic:
+      gdp_growth: [3.0, 3.2, 2.8, 2.9]
+      unemployment_rate: [3.5, 3.4, 3.4, 3.3]
+      interest_rate: [4.0, 3.8, 3.7, 3.5]
+    downturn:
+      gdp_growth: [-1.0, -2.0, 0.5, 1.0]
+      unemployment_rate: [5.5, 7.0, 6.5, 5.8]
+      interest_rate: [5.5, 6.0, 5.8, 5.2]
+  weights:
+    baseline: 0.60
+    optimistic: 0.20
+    downturn: 0.20
+
+# ---------------------------------------------------------------------------
+# IFRS 9 staging rules
+# ---------------------------------------------------------------------------
+staging_rules:
+  sicr_pd_multiplier: 2.0
+  sicr_dpd_threshold: 30
+  default_dpd_threshold: 90
+
+# ---------------------------------------------------------------------------
+# Model evaluation
+# ---------------------------------------------------------------------------
+evaluation:
+  psi_threshold_stable: 0.10
+  psi_threshold_review: 0.25
+  oot_metric_tolerance: 0.05
+
+# ---------------------------------------------------------------------------
+# Reporting / visualisation
+# ---------------------------------------------------------------------------
+reporting:
+  include_shap: true
+  max_shap_samples: 1000
+  figures_dpi: 150
+  figures_format: "png"

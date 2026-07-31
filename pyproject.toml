@@ -1,0 +1,56 @@
+[build-system]
+requires = ["setuptools>=64.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "ifrs9-ecl-model"
+version = "0.1.0"
+description = "End-to-end IFRS 9 Expected Credit Loss (ECL) model for consumer credit"
+requires-python = ">=3.10"
+license = {text = "MIT"}
+
+[tool.black]
+line-length = 100
+target-version = ["py310", "py311"]
+include = '\.pyi?$'
+extend-exclude = '''
+/(
+    \.venv
+    | .eggs
+    | build
+    | dist
+    | models
+    | data
+)/
+'''
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+
+[tool.ruff.lint]
+# B (flake8-bugbear) catches the useless-expression and unzipped-pair classes of
+# bug that previously sat unnoticed in the pipeline.
+select = ["E", "F", "I", "N", "W", "UP", "B"]
+ignore = ["E501", "E402", "N803", "N806"]
+
+[tool.pytest.ini_options]
+minversion = "7.0"
+testpaths = ["tests"]
+python_files = ["test_*.py"]
+addopts = "-v --tb=short"
+markers = [
+    "slow: marks tests as slow (deselect with '-m \"not slow\"')",
+    "data_required: marks tests that require raw data files",
+]
+
+[tool.coverage.run]
+source = ["src"]
+omit = ["*/__init__.py"]
+
+[tool.coverage.report]
+exclude_lines = [
+    "pragma: no cover",
+    "def __repr__",
+    "if __name__ == .__main__.:",
+]

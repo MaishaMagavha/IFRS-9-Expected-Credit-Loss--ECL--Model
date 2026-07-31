@@ -1,0 +1,98 @@
+# ==========================================
+# Python
+# ==========================================
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Virtual environments
+.venv/
+venv/
+env/
+ENV/
+
+# Python packaging
+build/
+dist/
+*.egg-info/
+.eggs/
+
+# Testing & coverage
+.pytest_cache/
+.coverage
+.coverage.*
+htmlcov/
+.cache/
+
+# Jupyter
+.ipynb_checkpoints/
+
+# ==========================================
+# IDEs
+# ==========================================
+.vscode/
+.idea/
+
+# ==========================================
+# Operating System
+# ==========================================
+.DS_Store
+Thumbs.db
+*Zone.Identifier
+
+# ==========================================
+# Logs
+# ==========================================
+*.log
+logs/
+
+# ==========================================
+# Environment variables
+# ==========================================
+.env
+.env.*
+
+# ==========================================
+# Generated Data
+# ==========================================
+data/interim/
+data/processed/
+
+# Raw datasets (uncomment if they are large or private)
+# data/raw/
+# data/external/
+
+# Archives
+*.zip
+*.tar.gz
+*.7z
+
+# ==========================================
+# Trained Models
+# ==========================================
+models/*.pkl
+models/*.joblib
+models/*.bin
+models/*.h5
+models/*.pt
+models/*.pth
+models/*.onnx
+
+# Keep configuration files
+!models/*.json
+
+# ==========================================
+# Reports
+# ==========================================
+reports/figures/
+reports/metrics.json
+
+# Keep Markdown reports
+!reports/*.md
+
+# ==========================================
+# Miscellaneous
+# ==========================================
+*.tmp
+*.temp
+*.swp
